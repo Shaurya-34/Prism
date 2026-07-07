@@ -18,11 +18,17 @@ single merged report comes out — all inside a keyboard-driven TUI.
 PRISM is a small, focused research agent that runs entirely in your terminal. It
 takes a question, decides whether it's clear enough to answer, breaks it into the
 minimum set of parallel research subtasks, runs each as a web-searching subagent
-(each guarded against runaway "meltdowns"), and synthesizes the results into one
-markdown report you can read and export — without ever leaving the terminal.
+(each guarded by [Sotis](https://github.com/Shaurya-34/Sotis) against runaway
+"meltdowns"), and synthesizes the results into one markdown report you can read and
+export — without ever leaving the terminal.
 
 The design goal is **minimalism**: the entire agent brain lives in a single file,
 the UI is a thin layer on top, and it talks to *any* OpenAI-compatible provider.
+
+> The orchestrator + subagent architecture is inspired by
+> [Claude's multi-agent research system](https://www.anthropic.com/engineering/multi-agent-research-system).
+> Long-term subagent reliability is handled by **[Sotis](https://github.com/Shaurya-34/Sotis)**,
+> my own agent-reliability library that detects and halts runaway agent loops/meltdowns.
 
 ### Lean by design
 
@@ -137,6 +143,22 @@ provider's real rates if you want the status-bar `$` figure to be accurate.
 
 ---
 
+## Tests
+
+Headless tests (no network, no API key) cover the pipeline↔UI wiring, the setup
+and multi-key flows, and export. Run them from the repo root as modules:
+
+```bash
+python -m tests.smoke_test
+python -m tests.test_setup
+python -m tests.test_bridge
+python -m tests.test_export
+python -m tests.test_frontend
+python -m tests.test_usage
+```
+
+---
+
 ## Project layout
 
 | File | Purpose |
@@ -146,7 +168,7 @@ provider's real rates if you want the status-bar `$` figure to be accurate.
 | `widgets.py` | Panels, agent cells, and the status bar. |
 | `splash.py` · `export.py` · `logsetup.py` | Splash screen · report export · logging. |
 | `style.tcss` | Textual (CSS) styling. |
-| `test_*.py` | Headless tests. |
+| `tests/` | Headless tests (run as `python -m tests.<name>`). |
 
 ---
 
