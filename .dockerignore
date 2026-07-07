@@ -1,0 +1,10 @@
+.env
+credentials.json
+logs/
+agent-reports/
+reports/
+__pycache__/
+*.pyc
+.venv/
+venv/
+.git/

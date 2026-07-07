@@ -1,0 +1,15 @@
+# Multi-agent research pipeline + Textual TUI
+# Pinned to the versions verified working in this project.
+
+# --- pipeline (agent.py) ---
+openai==2.44.0            # AsyncOpenAI client
+python-dotenv==1.2.2      # load_dotenv for API keys
+sotis==1.2.0             # SotisGuard meltdown detection
+ddgs==9.14.4             # DuckDuckGo web search
+httpx==0.28.1            # page fetching
+beautifulsoup4==4.15.0    # HTML text extraction
+
+# --- TUI (app.py / widgets / splash / export) ---
+textual==8.2.8           # terminal UI framework
+pyfiglet==1.0.4          # splash-screen figlet logo
+fpdf2==2.8.7             # PDF export (pure-Python, no system libraries)

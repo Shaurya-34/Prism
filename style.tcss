@@ -1,0 +1,335 @@
+/* =========================================================================
+   research_tui — themeable, class-based styling (rovr-inspired)
+
+   Colours reference Textual theme variables ($primary, $panel, $success ...)
+   so the whole UI re-themes automatically. Nothing is styled inline.
+   ========================================================================= */
+
+/* Nord "frost" blue (nord9) — bluish mouse-hover border highlight,
+   distinct from the teal nord8 primary used by :focus-within. */
+$hover-blue: #81A1C1;
+
+Screen {
+    layout: vertical;
+    background: $surface;
+}
+
+/* ---- main panel grid --------------------------------------------------- */
+/* 2 columns x 3 rows. Task spans the top row, Report spans the bottom row,
+   Orchestrator + Agents share the middle row. Children fill cells in
+   document order (see compose() in app.py). */
+#main {
+    layout: grid;
+    grid-size: 2 3;
+    grid-columns: 1fr 2fr;
+    grid-rows: 3 1fr 2fr;
+    grid-gutter: 0;          /* tight spacing — panel borders sit flush */
+    height: 1fr;
+    padding: 0;              /* run the grid edge-to-edge, no outer margin */
+    background: $surface;
+}
+
+#task   { column-span: 2; }
+#report { column-span: 2; }
+
+/* ---- shared panel chrome ---------------------------------------------- */
+/* rovr pattern: a blurred border that brightens on focus-within. */
+#task, #orchestrator, #agents, #report {
+    border: round $panel-lighten-2;
+    border-title-align: left;
+    border-title-color: $text-muted;
+    border-subtitle-align: right;
+    border-subtitle-color: $text-muted;
+    /* Same background as the screen/gutters, so the gaps between panels read
+       as one continuous surface and only the rounded borders define a panel. */
+    background: $surface;
+}
+
+/* Scrollbar tracks tinted to the surface so they never read as black bars. */
+#orchestrator, #agents, #report {
+    scrollbar-background: $surface;
+    scrollbar-background-hover: $surface;
+    scrollbar-background-active: $surface;
+    scrollbar-color: $primary 45%;
+    scrollbar-color-hover: $primary 70%;
+    scrollbar-color-active: $primary;
+}
+
+#task:focus-within,
+#orchestrator:focus-within,
+#agents:focus-within,
+#report:focus-within {
+    border: round $primary;
+    border-title-color: $primary;
+}
+
+/* Highlight the border of whichever panel the mouse is over.
+   Declared after :focus-within so hover wins when both apply.
+   $hover-blue is Catppuccin Mocha "sky" — bluish, distinct from focus blue. */
+#task:hover,
+#orchestrator:hover,
+#agents:hover,
+#report:hover {
+    border: round $hover-blue;
+    border-title-color: $hover-blue;
+}
+
+/* ---- task -------------------------------------------------------------- */
+#task {
+    content-align: left middle;
+    padding: 0 1;
+    color: $text;
+}
+
+/* ---- orchestrator log -------------------------------------------------- */
+#orchestrator {
+    padding: 0 1;
+    overflow-y: auto;          /* hide the scrollbar until content overflows */
+    scrollbar-size-vertical: 1;
+}
+
+/* ---- agents grid ------------------------------------------------------- */
+#agents {
+    layout: grid;
+    grid-size: 2;          /* 2 columns of agent cells; rows auto-flow */
+    grid-rows: 4;
+    grid-gutter: 1;
+    padding: 1;
+    overflow-y: auto;
+    scrollbar-size-vertical: 1;
+}
+
+.agent-cell {
+    border: round $panel-lighten-3;
+    border-title-align: left;
+    border-subtitle-align: right;
+    padding: 0 1;
+    content-align: left middle;
+    color: $text-muted;
+}
+
+/* status-driven colouring (class toggled by AgentCell.watch_status) */
+.agent-cell.-queued   { color: $text-muted; border: round $panel-lighten-3; }
+.agent-cell.-running  { color: $warning;    border: round $warning; }
+.agent-cell.-done     { color: $success;    border: round $success; }
+.agent-cell.-meltdown { color: $error;      border: round $error; }
+.agent-cell.-running .-glyph { text-style: bold; }
+
+/* hovered / focused agent cell — border highlight regardless of status */
+.agent-cell:hover { border: round $hover-blue; }
+.agent-cell:focus { border: round $accent; }
+
+/* ---- final report ------------------------------------------------------ */
+#report {
+    padding: 0 1;
+    scrollbar-size-vertical: 1;
+}
+
+/* ---- status bar -------------------------------------------------------- */
+/* Not docked: it flows as the row just above the docked Footer. */
+#status-bar {
+    height: 1;
+    width: 100%;
+    background: $primary;
+    color: $text;
+    padding: 0 2;
+    content-align: left middle;
+}
+
+/* ---- startup splash ---------------------------------------------------- */
+SplashScreen {
+    align: center middle;
+    background: $background;
+}
+
+#splash-box {
+    width: auto;
+    height: auto;
+    align: center middle;
+    padding: 3 8;          /* breathing room around the logo */
+}
+
+#splash-title {
+    width: auto;
+    height: auto;
+    text-align: left;      /* fixed frame width => dots grow to the right */
+}
+
+/* ---- setup modals: provider + model picker + keys ---------------------- */
+ProviderModal, ModelPickerModal, KeysModal {
+    align: center middle;
+    background: $background 55%;
+}
+
+#provider-box, #model-box, #keys-box {
+    width: 70%;
+    max-width: 90;
+    height: auto;
+    max-height: 80%;
+    padding: 1 2;
+    border: round $primary;
+    background: $surface;
+}
+
+#provider-q, #model-q, #keys-q {
+    width: 100%;
+    padding-bottom: 1;
+    color: $text;
+}
+
+#model-filter {
+    width: 100%;
+    margin-bottom: 1;
+}
+
+#provider-list, #model-list, #keys-list {
+    width: 100%;
+    height: auto;
+    max-height: 18;
+    background: $surface;
+}
+
+/* ---- api-key modal ----------------------------------------------------- */
+ApiKeyModal {
+    align: center middle;
+    background: $background 55%;
+}
+
+#key-box {
+    width: 60%;
+    max-width: 80;
+    height: auto;
+    padding: 1 2;
+    border: round $primary;
+    background: $surface;
+}
+
+#key-q {
+    width: 100%;
+    padding-bottom: 1;
+    color: $text;
+}
+
+#key-input {
+    width: 100%;
+}
+
+#key-note {
+    width: 100%;
+    padding-top: 1;
+    color: $text-muted;
+}
+
+/* ---- prompt / clarification modal -------------------------------------- */
+PromptModal {
+    align: center middle;
+    background: $background 55%;      /* dim the UI behind the dialog */
+}
+
+#prompt-box {
+    width: 60%;
+    max-width: 90;
+    height: auto;
+    padding: 1 2;
+    border: round $primary;
+    border-title-align: left;
+    background: $surface;
+}
+
+#prompt-q {
+    width: 100%;
+    padding-bottom: 1;
+    color: $text;
+}
+
+#prompt-input {
+    width: 100%;
+}
+
+/* ---- export format picker ---------------------------------------------- */
+ExportModal {
+    align: center middle;
+    background: $background 55%;
+}
+
+#export-box {
+    width: auto;
+    height: auto;
+    padding: 1 2;
+    border: round $primary;
+    background: $surface;
+}
+
+#export-q {
+    width: 100%;
+    padding-bottom: 1;
+    color: $text;
+}
+
+#export-btns {
+    width: auto;
+    height: auto;
+}
+
+#export-btns Button {
+    margin: 0 1;
+}
+
+/* ---- agent detail modal (#5) ------------------------------------------- */
+AgentDetailModal {
+    align: center middle;
+    background: $background 55%;
+}
+
+#detail-box {
+    width: 70%;
+    max-width: 100;
+    height: auto;
+    max-height: 80%;
+    padding: 1 2;
+    border: round $primary;
+    background: $surface;
+}
+
+#detail-head {
+    width: 100%;
+    color: $primary;
+    text-style: bold;
+    padding-bottom: 1;
+}
+
+.detail-label {
+    color: $text-muted;
+    text-style: bold;
+    padding-top: 1;
+}
+
+#detail-subtask {
+    width: 100%;
+    color: $text;
+}
+
+#detail-result {
+    width: 100%;
+    height: auto;
+    max-height: 18;
+    color: $text;
+    scrollbar-size-vertical: 1;
+}
+
+/* ---- responsive: narrow terminals (#7) --------------------------------- */
+#main.-narrow {
+    grid-size: 1 4;
+    grid-columns: 1fr;
+    grid-rows: 3 8 1fr 2fr;
+}
+
+#main.-narrow #task,
+#main.-narrow #report {
+    column-span: 1;
+}
+
+#main.-narrow #agents {
+    grid-size: 1;
+    grid-rows: 4;
+}

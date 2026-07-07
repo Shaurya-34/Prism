@@ -1,0 +1,22 @@
+# secrets — never commit real keys
+.env
+credentials.json
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+
+# app output
+agent-reports/
+logs/
+
+# raw screenshots (curated ones live in assets/)
+Screenshot*.png
+
+# os
+.DS_Store
+Thumbs.db
