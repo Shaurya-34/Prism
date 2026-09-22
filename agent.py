@@ -308,7 +308,7 @@ class ConsoleReporter(Reporter):
         print(f"[Subagent {index}] COMPLETE ✓ ({elapsed:.1f}s)")
 
     def agent_meltdown(self, index, elapsed):
-        print(f"[Subagent {index}] MELTDOWN DETECTED — aborting ({elapsed:.1f}s)")
+        print(f"[Subagent {index}] MELTDOWN DETECTED — answering from evidence so far ({elapsed:.1f}s)")
 
     def agent_error(self, index, message):
         print(f"[ERROR] Subagent {index}: {message}")
@@ -440,6 +440,49 @@ async def merge_task(task, results, reporter=None):
 # ============================================================
 
 
+# Hard cap on tool calls per subagent. The subagent itself decides when it has
+# enough evidence to answer; simple factual subtasks usually stop after one.
+MAX_SUBAGENT_STEPS = 6
+
+
+def _parse_action(text):
+    """Parse the subagent's JSON action. Returns None if it isn't one, so a
+    model that ignores the protocol and just answers still works."""
+    raw = (text or "").strip()
+    start, end = raw.find("{"), raw.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        action = json.loads(raw[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return action if isinstance(action, dict) and "action" in action else None
+
+
+async def _final_answer(subtask, evidence, reporter):
+    """Write the answer from the de-duplicated evidence gathered so far. Used
+    when the step budget runs out or after a Sotis meltdown, so the answer is
+    built from a clean briefing instead of the looping conversation."""
+    notes = "\n\n".join(f"[{tool}: {arg}]\n{result}" for (tool, arg), result in evidence.items())
+    response = await client.chat.completions.create(
+        model=get_model(),
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    f"Today's date is {get_current_date()}. You are a research assistant. "
+                    "Use ONLY the information in the provided evidence. If it doesn't contain "
+                    "specific facts, say so explicitly rather than inventing details. "
+                    "Complete the given task in 3-4 sentences. Plain text, no JSON."
+                ),
+            },
+            {"role": "user", "content": f"Task: {subtask}\n\nEvidence:\n{notes}"},
+        ],
+    )
+    _report_usage(reporter, response)
+    return response.choices[0].message.content
+
+
 async def run_subagent_guarded(subtask, guard, index, reporter=None):
     reporter = reporter or ConsoleReporter()
 
@@ -450,39 +493,74 @@ async def run_subagent_guarded(subtask, guard, index, reporter=None):
     reporter.agent_running(index)
     started = time.perf_counter()
 
-    current_date = get_current_date()
-    search_results = await asyncio.to_thread(web_search, subtask)
+    # Every tool call goes through guard.watch(), so Sotis sees the real
+    # tool-call stream: repeated searches (loop), rephrased near-identical
+    # queries (Jaccard), and so on.
+    evidence = {}  # (tool, arg) -> result, de-duplicated
 
-    response = await client.chat.completions.create(
-        model=get_model(),
-        messages=[
-            {
-                "role": "system",
-                "content": (
-                    f"Today's date is {current_date}. You are a research assistant. "
-                    "Use ONLY the information in the provided search results. "
-                    "If the search results don't contain specific product names or facts, say so explicitly "
-                    "rather than inventing details. Complete the given task in 3-4 sentences."
-                ),
-            },
-            {
-                "role": "user",
-                "content": f"Task: {subtask}\n\nSearch results:\n{search_results}",
-            },
-        ],
-    )
-    _report_usage(reporter, response)
-    result = response.choices[0].message.content
+    async def call_tool(tool, arg):
+        if tool == "web_search":
+            result = await asyncio.to_thread(web_search, arg)
+            args = {"query": arg}
+        else:
+            result = await asyncio.to_thread(fetch_page, arg)
+            args = {"url": arg}
+        evidence[(tool, arg)] = result
+        return result, guard.watch(tool, args, result[:200])
 
-    meltdown = guard.watch("subagent_response", {"subtask": subtask}, result[:200])
+    # Seed with a search on the subtask itself, as before.
+    result, meltdown = await call_tool("web_search", subtask)
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                f"Today's date is {get_current_date()}. You are a research assistant. "
+                "Reply with ONLY one JSON object per turn:\n"
+                '{"action": "search", "query": "..."} to run another web search\n'
+                '{"action": "fetch", "url": "..."} to read a page from the results\n'
+                '{"action": "answer", "text": "..."} once you have enough evidence\n'
+                "Answer as soon as the evidence is enough; a simple factual task usually "
+                "needs no extra searches. Use ONLY information from tool results. If they "
+                "don't contain specific facts, say so explicitly rather than inventing "
+                "details. The answer should be 3-4 sentences."
+            ),
+        },
+        {"role": "user", "content": f"Task: {subtask}\n\nSearch results:\n{result}"},
+    ]
+
+    for _ in range(MAX_SUBAGENT_STEPS - 1):
+        if meltdown:
+            break
+        response = await client.chat.completions.create(model=get_model(), messages=messages)
+        _report_usage(reporter, response)
+        reply = response.choices[0].message.content or ""
+        action = _parse_action(reply)
+
+        if action is None or action["action"] == "answer":
+            answer = (action.get("text") if action else None) or reply
+            reporter.agent_done(index, time.perf_counter() - started, answer)
+            return answer
+
+        if action["action"] == "fetch" and action.get("url"):
+            result, meltdown = await call_tool("fetch_page", action["url"])
+        elif action["action"] == "search" and action.get("query"):
+            result, meltdown = await call_tool("web_search", action["query"])
+        else:
+            result = "Unknown action. Use search, fetch, or answer."
+
+        messages.append({"role": "assistant", "content": reply})
+        messages.append({"role": "user", "content": f"Tool result:\n{result}"})
 
     if meltdown:
+        # Sotis caught a spiral: stop tool use, reset the guard, and answer
+        # from the distilled evidence rather than aborting the whole pipeline.
         guard.reset()
         reporter.agent_meltdown(index, time.perf_counter() - started)
-        return None
+        return await _final_answer(subtask, evidence, reporter)
 
-    reporter.agent_done(index, time.perf_counter() - started, result)
-    return result
+    answer = await _final_answer(subtask, evidence, reporter)  # step budget used up
+    reporter.agent_done(index, time.perf_counter() - started, answer)
+    return answer
 
 
 async def run_looping_subagent(subtask, guard):

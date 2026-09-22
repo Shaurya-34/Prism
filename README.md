@@ -155,6 +155,7 @@ python -m tests.test_bridge
 python -m tests.test_export
 python -m tests.test_frontend
 python -m tests.test_usage
+python -m tests.test_subagent_guard
 ```
 
 ---
